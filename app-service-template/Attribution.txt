@@ -330,6 +330,9 @@ https://github.com/mozilla-services/pkcs7/blob/master/LICENSE
 go.opentelemetry.io/otel (Apache 2.0) - https://github.com/open-telemetry/opentelemetry-go
 https://github.com/open-telemetry/opentelemetry-go/blob/main/LICENSE
 
+go.opentelemetry.io/otel/log (Apache 2.0) - https://github.com/open-telemetry/opentelemetry-go
+https://github.com/open-telemetry/opentelemetry-go/blob/main/LICENSE
+
 go.opentelemetry.io/otel/metric (Apache 2.0) - https://github.com/open-telemetry/opentelemetry-go
 https://github.com/open-telemetry/opentelemetry-go/blob/main/LICENSE
 
