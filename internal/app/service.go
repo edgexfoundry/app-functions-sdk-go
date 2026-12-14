@@ -200,11 +200,6 @@ func (svc *Service) Run() error {
 
 	svc.ctx.stop = stop
 
-	httpErrors := make(chan error)
-	defer close(httpErrors)
-
-	svc.webserver.StartWebServer(httpErrors)
-
 	// determine input type and create trigger for it
 	t := svc.setupTrigger(svc.config)
 	if t == nil {
@@ -226,6 +221,10 @@ func (svc *Service) Run() error {
 	} else {
 		svc.lc.Info("StoreAndForward disabled. Not running retry loop.")
 	}
+
+	// Started after early returns and never closed: a late server error must not panic on a closed channel.
+	httpErrors := make(chan error, 1)
+	svc.webserver.StartWebServer(httpErrors)
 
 	svc.lc.Info(svc.config.Service.StartupMsg)
 
