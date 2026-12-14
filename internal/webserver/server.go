@@ -127,6 +127,8 @@ func (webserver *WebServer) listenAndServe(serviceTimeout time.Duration, errChan
 		errChannel <- err
 		return
 	}
+	// Serve closes ln itself; this covers the early returns on HTTPS setup errors.
+	defer func() { _ = ln.Close() }()
 
 	svr := &http.Server{
 		Addr:              addr,
@@ -138,21 +140,23 @@ func (webserver *WebServer) listenAndServe(serviceTimeout time.Duration, errChan
 		provider := bootstrapContainer.SecretProviderFrom(webserver.dic.Get)
 		httpsSecretData, err := provider.GetSecret(config.HttpServer.SecretName)
 		if err != nil {
-			lc.Errorf("unable to find HTTPS Secret %s in Secret Store: %w", config.HttpServer.SecretName, err)
+			lc.Errorf("unable to find HTTPS Secret %s in Secret Store: %v", config.HttpServer.SecretName, err)
 			errChannel <- err
 			return
 		}
 
 		httpsCert, ok := httpsSecretData[config.HttpServer.HTTPSCertName]
 		if !ok {
-			lc.Errorf("unable to find HTTPS Cert in Secret Data as %s. Check configuration", config.HttpServer.HTTPSCertName, err)
+			err = fmt.Errorf("unable to find HTTPS Cert in Secret Data as %s. Check configuration", config.HttpServer.HTTPSCertName)
+			lc.Error(err.Error())
 			errChannel <- err
 			return
 		}
 
 		httpsKey, ok := httpsSecretData[config.HttpServer.HTTPSKeyName]
 		if !ok {
-			lc.Errorf("unable to find HTTPS Key in Secret Data as %s. Check configuration.", config.HttpServer.HTTPSKeyName, err)
+			err = fmt.Errorf("unable to find HTTPS Key in Secret Data as %s. Check configuration", config.HttpServer.HTTPSKeyName)
+			lc.Error(err.Error())
 			errChannel <- err
 			return
 		}
@@ -160,7 +164,7 @@ func (webserver *WebServer) listenAndServe(serviceTimeout time.Duration, errChan
 		// ListenAndServeTLS below takes filenames for the certificate and key but the raw data is coming from Vault, so must generate the tlsConfig from raw data first.
 		tlsConfig, err := webserver.generateTLSConfig([]byte(httpsCert), []byte(httpsKey))
 		if err != nil {
-			lc.Errorf("unable to generate a TLS configuration.", err)
+			lc.Errorf("unable to generate a TLS configuration: %v", err)
 			errChannel <- err
 			return
 		}

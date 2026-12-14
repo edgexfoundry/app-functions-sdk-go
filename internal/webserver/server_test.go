@@ -21,12 +21,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 
 	bootstrapContainer "github.com/edgexfoundry/go-mod-bootstrap/v4/bootstrap/container"
 	"github.com/edgexfoundry/go-mod-bootstrap/v4/bootstrap/interfaces/mocks"
+	bootstrapConfig "github.com/edgexfoundry/go-mod-bootstrap/v4/config"
 	"github.com/edgexfoundry/go-mod-bootstrap/v4/di"
 	"github.com/edgexfoundry/go-mod-core-contracts/v4/clients/logger"
 	"github.com/stretchr/testify/assert"
@@ -65,6 +67,45 @@ func TestAddRoute(t *testing.T) {
 	// Malformed path no slash
 	routePath = "testRoute"
 	webserver.AddRoute(routePath, testHandler, nil)
+}
+
+func TestStartWebServerHTTPSMissingSecretData(t *testing.T) {
+	tests := []struct {
+		name       string
+		secretData map[string]string
+		wantErr    string
+	}{
+		{"missing cert", map[string]string{"key": "k"}, "HTTPS Cert"},
+		{"missing key", map[string]string{"cert": "c"}, "HTTPS Key"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := &mocks.SecretProvider{}
+			provider.On("GetSecret", "https").Return(tt.secretData, nil)
+
+			config := &common.ConfigurationStruct{
+				Service:    bootstrapConfig.ServiceInfo{Host: "127.0.0.1", Port: 0, RequestTimeout: "1s"},
+				HttpServer: common.HttpConfig{Protocol: "https", SecretName: "https", HTTPSCertName: "cert", HTTPSKeyName: "key"},
+			}
+			testDic := di.NewContainer(di.ServiceConstructorMap{
+				bootstrapContainer.LoggingClientInterfaceName: func(get di.Get) interface{} { return logger.NewMockClient() },
+				container.ConfigurationName:                   func(get di.Get) interface{} { return config },
+				bootstrapContainer.SecretProviderName:         func(get di.Get) interface{} { return provider },
+			})
+
+			errs := make(chan error, 1)
+			NewWebServer(testDic, echo.New(), uuid.NewString()).StartWebServer(errs)
+
+			select {
+			case err := <-errs:
+				require.ErrorContains(t, err, tt.wantErr)
+				provider.AssertExpectations(t)
+			case <-time.After(5 * time.Second):
+				t.Fatal("timed out waiting for web server error")
+			}
+		})
+	}
 }
 
 func TestSetupTriggerRoute(t *testing.T) {
