@@ -200,9 +200,9 @@ func (svc *Service) Run() error {
 
 	svc.ctx.stop = stop
 
-	httpErrors := make(chan error)
-	defer close(httpErrors)
-
+	// Started before the trigger so /secret is served during trigger init.
+	// Never closed and buffered (the server sends at most once): a late error can't panic or block.
+	httpErrors := make(chan error, 1)
 	svc.webserver.StartWebServer(httpErrors)
 
 	// determine input type and create trigger for it

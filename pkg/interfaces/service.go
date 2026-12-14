@@ -124,6 +124,7 @@ type ApplicationService interface {
 	// the service is stopped or Stop() is called.
 	// An error is returned if the trigger can not be created or initialized or if the internal webserver
 	// encounters an error.
+	// Run can only be called once per service instance.
 	Run() error
 	// Stop stops the configured trigger so that the functions pipeline no longer executes.
 	// An error is returned

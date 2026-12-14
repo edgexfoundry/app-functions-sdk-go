@@ -21,10 +21,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"reflect"
+	goruntime "runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/edgexfoundry/app-functions-sdk-go/v4/internal/appfunction"
 	"github.com/edgexfoundry/app-functions-sdk-go/v4/internal/bootstrap/container"
@@ -110,6 +114,33 @@ func TestAddCustomRouteAuthenticated(t *testing.T) {
 	_ = sdk.AddCustomRoute(expectedPath, interfaces.Authenticated, func(c echo.Context) error { return nil }, http.MethodGet)
 	verifyPath(t, expectedPath, router)
 
+}
+
+// A web server error sent after Run() returned early must not panic or block.
+func TestRunEarlyReturnWebServerErrorDoesNotPanicOrBlock(t *testing.T) {
+	// Hold the port so the web server's listen fails and it sends its error after Run() has returned.
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = busy.Close() }()
+
+	cfg := &common.ConfigurationStruct{
+		Service: config.ServiceInfo{Host: "127.0.0.1", Port: busy.Addr().(*net.TCPAddr).Port, RequestTimeout: "1s"},
+		Trigger: common.TriggerInfo{Type: "invalid"},
+	}
+	testDic := di.NewContainer(di.ServiceConstructorMap{
+		bootstrapContainer.LoggingClientInterfaceName:  func(get di.Get) interface{} { return lc },
+		bootstrapContainer.MetricsManagerInterfaceName: func(get di.Get) interface{} { return bootstrapContainer.MetricsManagerFrom(dic.Get) },
+		bootstrapContainer.SecretProviderName:          func(get di.Get) interface{} { return mockSecretProvider },
+		container.ConfigurationName:                    func(get di.Get) interface{} { return cfg },
+	})
+	svc := &Service{dic: testDic, lc: lc, config: cfg, webserver: webserver.NewWebServer(testDic, echo.New(), uuid.NewString())}
+
+	require.EqualError(t, svc.Run(), "failed to create Trigger")
+
+	require.Eventually(t, func() bool {
+		buf := make([]byte, 1<<20)
+		return !strings.Contains(string(buf[:goruntime.Stack(buf, true)]), "webserver.(*WebServer).StartWebServer.func1")
+	}, 2*time.Second, 10*time.Millisecond, "web server goroutine did not exit")
 }
 
 func createSdkAndRouter() (Service, *echo.Echo) {
