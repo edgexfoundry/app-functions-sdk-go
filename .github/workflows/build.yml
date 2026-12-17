@@ -1,0 +1,16 @@
+name: Build
+on:
+  push:
+    branches: [main, odessa, palau]
+jobs:
+  make-test:
+    uses: edgexfoundry/edgex-global-pipelines/.github/workflows/go-make-test.yml@stable
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+  dev-tag:
+    if: github.repository_owner == 'edgexfoundry'
+    uses: edgexfoundry/edgex-global-pipelines/.github/workflows/dev-tag.yml@stable
+    permissions:
+      contents: write
